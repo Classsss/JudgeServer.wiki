@@ -121,9 +121,20 @@ JudgeServer는 Asp.net Core Web API를 이용해 구축된 서버로, 기본적�
 채점 요청에 따라 동적으로 도커 컨테이너를 실행하기 위해서 Docker.DotNet 3.125.13 버전의 라이브러리(NuGet 패키지)를 사용한다.
 ![image](https://user-images.githubusercontent.com/73100820/231397136-19ff5d9b-36d0-4235-8502-be6d33bb04d3.png)
 
-### 코드 설명
+### C# 코드 설명
 채점 요청이 들어오면 동적으로 도커 컨테이너를 생성, 실행하여 컴파일 및 실행하는 코드를 Judge.JudgeCodeAsync() 메소드에서 사용하는 코드를 이용해 설명한다.
 ```C#
-
+// Docker client 생성
+DockerClient? dockerClient = new DockerClientConfiguration(new Uri("npipe://./pipe/docker_engine")).CreateClient();
+```
+```C#
+// 이미지 다운로드
+await dockerClient.Images.CreateImageAsync(new ImagesCreateParameters {
+    FromImage = IMAGE_NAME, Tag = imageTag
+}, new AuthConfig(), new Progress<JSONMessage>());
+```
+```C#
+// 볼륨 맵핑 - 로컬 유저 폴더 : 컨테이너 내부 유저 폴더
+Dictionary<string, string>? volumeMapping = new Dictionary<string, string> { { folderPath, $"/app/{folderName}" } };
 ```
 
