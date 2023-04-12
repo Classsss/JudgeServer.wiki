@@ -89,12 +89,31 @@ COPY . .
 ENV DIR_NAME=your_dir_name
 CMD gcc -g ${DIR_NAME}/Main.c -o ${DIR_NAME}/Main 2> ${DIR_NAME}/compileError.txt -O2 -w -lm -static -std=gnu11 && (/usr/bin/time -f "%e\n%M" -o ${DIR_NAME}/stat.txt -- ${DIR_NAME}/Main < ${DIR_NAME}/input.txt > ${DIR_NAME}/result.txt 2> ${DIR_NAME}/runtimeError.txt || gdb --batch --ex "run < ${DIR_NAME}/input.txt" ${DIR_NAME}/Main > ${DIR_NAME}/runtimeError.txt 2>&1)
 ```
-* FROM gcc:latest : 기본 Base 이미지를 지정한다. 여기서는 gcc 컴파일러의 가장 최신 버전이 깔린 이미지를 사용한다.
-* RUN apt-get update && apt-get install -y time && apt-get install -y gdb : 실행 시간, 메모리 사용량을 측정하는 time 라이브러리와 gdb 디버거를 설치한다.
-* WORKDIR /app : 도커 컨테이너에서 사용할 작업 디렉토리의 이름을 설정한다.
-* COPY . . : 현재 도커 파일이 존재하는 디렉토리를 도커 컨테이너의 현재 디렉토리에 복사한다.
-* ENV DIR_NAME=your_dir_name : 환경변수를 설정한다. 추후 C# 코드에서 도커 컨테이너를 생성할 때 지정한다.
-* CMD ~ : TODO : 작성예정
+* FROM gcc:latest  
+기본 Base 이미지를 지정한다.  
+여기서는 gcc 컴파일러의 가장 최신 버전이 깔린 이미지를 사용한다.
+
+* RUN apt-get update && apt-get install -y time && apt-get install -y gdb  
+실행 시간, 메모리 사용량을 측정하는 time 라이브러리와 gdb 디버거를 설치한다.
+
+* WORKDIR /app  
+도커 컨테이너에서 사용할 작업 디렉토리의 이름을 설정한다.
+
+* COPY . .  
+현재 도커 파일이 존재하는 디렉토리를 도커 컨테이너의 현재 디렉토리에 복사한다.
+
+* ENV DIR_NAME=your_dir_name  
+환경변수를 설정하여 DIR_NAME을 컨테이너 실행 시에 지정한 값으로 사용할 수 있다.  
+C# 코드에서 동적으로 컨테이너를 생성, 실행할 때 이 값을 채점 제출 폴더 명으로 설정하여 CMD 명령어를 수행할 때 채점 제출 폴더 명을 알 수 있도록 한다.  
+추가로 로컬 디렉토리와 컨테이너에서 공통으로 사용할 수 있는 디렉토리를 정하는 볼륨 매핑을 통해 채점 제출 폴더를 로컬 디렉토리와 컨테이너의 작업 디렉토리에서 공통으로 사용하는 디렉토리로 설정한다.  
+이를 통해 컨테이너 실행 중에 산출된 여러 파일들이 컨테이너의 작업 디렉토리의 채점 제출 폴더에 저장되면, 로컬 디렉토리의 채점 제출 폴더에서도 저장되어 동일한 파일로 접근할 수 있도록 한다.
+
+* CMD ~  
+컴파일 과정에서 컴파일 에러가 발생하면 해당 채점 제출 폴더의 compileError.txt에 컴파일 에러 메시지를 저장한다.  
+/usr/bin/time 라이브러리로 측정한 실행 시간과 메모리 사용량이 해당 채점 제출 폴더의 stat.txt에 저장된다.  
+input.txt 파일을 실행 중의 표준 입력으로 사용한다.  
+실행 결과가 해당 채점 제출 폴더의 result.txt에 저장된다.  
+실행 과정에서 런타임 에러가 발생하면 해당 채점 제출 폴더의 runtimeError.txt에 런타임 에러 메시지를 저장한다.  
 
 ## JudgeServer에서 도커 컨테이너 실행하기
 JudgeServer는 Asp.net Core Web API를 이용해 구축된 서버로, 기본적으로 C# 코드를 사용한다.
@@ -102,7 +121,8 @@ JudgeServer는 Asp.net Core Web API를 이용해 구축된 서버로, 기본적�
 채점 요청에 따라 동적으로 도커 컨테이너를 실행하기 위해서 Docker.DotNet 3.125.13 버전의 라이브러리(NuGet 패키지)를 사용한다.
 ![image](https://user-images.githubusercontent.com/73100820/231397136-19ff5d9b-36d0-4235-8502-be6d33bb04d3.png)
 
-다음은 채점 요청을 기반으로 동적으로 도커 컨테이너를 생성, 실행하여 채점을 수행하는 코드이다.
+### 코드 설명
+채점 요청이 들어오면 동적으로 도커 컨테이너를 생성, 실행하여 컴파일 및 실행하는 코드를 Judge.JudgeCodeAsync() 메소드에서 사용하는 코드를 이용해 설명한다.
 ```C#
 
 ```
