@@ -3,8 +3,8 @@
 # 기본적인 작동 플로우
 1. ClassHub 중앙 서버에서 JudgeServer로 Post로 채점 요청을 보낸다.
 2. JudgeServer의 JudgeController에서 Post 요청을 받고, Judge 클래스로 채점을 수행한다.
+* JudgeController.cs
 ```csharp
-in JudgeController.cs
 namespace JudgeServer.Controllers {
     [Route("[controller]")]
     [ApiController]
@@ -101,4 +101,9 @@ JudgeServer는 Asp.net Core Web API를 이용해 구축된 서버로, 기본적�
 
 채점 요청에 따라 동적으로 도커 컨테이너를 실행하기 위해서 Docker.DotNet 3.125.13 버전의 라이브러리(NuGet 패키지)를 사용한다.
 ![image](https://user-images.githubusercontent.com/73100820/231397136-19ff5d9b-36d0-4235-8502-be6d33bb04d3.png)
+
+다음은 채점 요청을 기반으로 동적으로 도커 컨테이너를 생성, 실행하여 채점을 수행하는 코드이다.
+```C#
+
+```
 
