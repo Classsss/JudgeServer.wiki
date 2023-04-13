@@ -16,9 +16,6 @@ namespace JudgeServer.Controllers {
         // POST <JudgeController>
         [HttpPost]
         public async Task<IActionResult> Post([FromBody] JudgeRequest request) {
-            Console.WriteLine("채점 시작");
-            Console.WriteLine("#문제 Id : " + request.Id);
-            Console.WriteLine("#코드 : " + request.Code);
 
             // 코드를 채점한 결과를 받는다.
             JudgeResult result = await Judge.JudgeCodeAsync(request);
@@ -185,3 +182,156 @@ await dockerClient.Containers.RemoveContainerAsync(createContainerResponse.ID, n
 
 ## 도커 컨테이너의 실행 결과로 채점하기
 마찬가지로 Judge.JudgeCodeAsync() 메소드에서 사용하는 코드를 이용해 설명한다.
+
+### 컴파일 에러, 런타임 에러 체크
+아래는 차례대로 IsOccuredCompileError(), IsOccuredRuntimeError() 메소드의 내부 코드이다.
+테스트 케이스마다 수행한다.
+```C#
+// 컴파일 에러 발생
+if (File.Exists(compileErrorFilePath)) {
+    string errorMsg = File.ReadAllText(compileErrorFilePath);
+
+    if (errorMsg.Length != 0) {
+        result.Result = JudgeResult.JResult.CompileError;
+        result.Message = errorMsg;
+        return true;
+    }
+}
+return false;
+```
+* 컴파일 중 에러가 발생해 로컬과 컨테이너에서 공유하는 채점 제출 폴더의 compileError.txt에 유효한 데이터가 저장되었는지 체크한다.
+* 컴파일 에러가 발생했으면 JudgeResult 객체의 데이터를 채운다.
+```C#
+// 런타임 에러가 발생했는지 체크
+if (File.Exists(runtimeErrorFilePath)) {
+    string errorMsg = File.ReadAllText(runtimeErrorFilePath);
+
+    if (errorMsg.Length != 0) {
+        result.Result = JudgeResult.JResult.RuntimeError;
+        result.Message = errorMsg;
+        return true;
+    }
+}
+return false;
+```
+* 런타임 중 에러가 발생해 로컬과 컨테이너에서 공유하는 채점 제출 폴더의 runtimeError.txt에 유효한 데이터가 저장되었는지 체크한다.
+* 런타임 에러가 발생했으면 JudgeResult 객체의 데이터를 채운다.
+
+### 실행 시간, 메모리 사용량 측정하기
+아래는 GetStats() 메소드의 내부 코드이다.
+테스트 케이스마다 수행한다.
+```C#
+// 실행 시간, 메모리 사용량이 측정됐는지 체크
+if (File.Exists(statFilePath)) {
+    string[] statLines = File.ReadAllLines(statFilePath);
+
+    // 올바르게 측정됐으면 실행 시간, 메모리 사용량만 2줄로 저장됨
+    if (statLines.Length == 2) {
+        // 문자열을 숫자로 변환하여 사용
+        executionTime = double.Parse(statLines[0].Trim());
+        // TODO : 메모리 사용량 측정 구현
+        //memoryUsage = long.Parse(statLines[1].Trim());
+        memoryUsage = 0;
+
+        return;
+    }
+}
+// 유효한 측정 값이 없을 때
+executionTime = 0;
+memoryUsage = 0;
+```
+* 리눅스의 /usr/bin/time 라이브러리를 이용해 코드 실행 중의 경과 시간과 총 메모리 사용량을 측정한다.
+* 성공적으로 실행이 종료되고 측정이 성공하면 로컬과 컨테이너에서 공유하는 채점 제출 폴더의 stat.txt에 유효한 값이 있을 때 저장한다.
+* 현재는 메모리 사용량을 측정할 때 유효한 값이 측정되지 않기 때문에 실행 시간만 구현한 상태이다.
+
+### 시간 초과, 메모리 초과 체크
+아래는 차례대로 IsExceededTimeLimit(), IsExceededMemoryLimit() 메소드의 내부 코드이다.
+테스트 케이스마다 수행된다.
+```C#
+// 시간 초과
+if (executionTime > executionTimeLimit) {
+    result.Result = JudgeResult.JResult.TimeLimitExceeded;
+    return true;
+}
+return false;
+```
+* 위에서 측정한 실행 시간으로 제한을 초과했는지 체크한다.
+```C#
+// 메모리 초과
+if (memoryUsage > memoryUsageLimit) {
+    result.Result = JudgeResult.JResult.MemoryLimitExceeded;
+    return true;
+}
+return false;
+```
+* 위에서 측정한 메모리 사용으로 제한을 초과했는지 체크한다.
+
+### 정답인지 체크
+아래는 JudgeTestCase() 메소드의 내부 코드이다.
+테스트 케이스마다 수행한다.
+```C#
+// 출력 케이스와 결과 비교
+string expectedOutput = outputCase;
+string actualOutput = (File.Exists(resultFilePath) ? File.ReadAllText(resultFilePath) : "").Trim();
+
+// 틀림
+if (expectedOutput != actualOutput) {
+    result.Result = JudgeResult.JResult.WrongAnswer;
+    return false;
+}
+
+// 맞음
+result.Result = JudgeResult.JResult.Accepted;
+return true;
+```
+* 코드 실행 후 로컬과 컨테이너가 공유하는 채점 제출 폴더의 result.txt에 유효한 데이터가 있을 때 정답인지 체크한다.
+* 실행 결과를 Trim()하여 앞, 뒤의 불필요한 공백을 제거하고, 정답과 비교한다.
+* 테스트 케이스 통과 유무에 따라 JudgeResult 객체의 데이터를 채운다.
+
+### 테스트 케이스에서 사용하는 파일 초기화
+아래는 InitFile() 메소드의 내부 코드이다.
+테스트 케이스마다 수행한다.
+```C#
+// 입력 파일 초기화
+if (File.Exists(inputFilePath)) {
+    File.WriteAllText(inputFilePath, string.Empty);
+}
+
+// 결과 파일 초기화
+if (File.Exists(resultFilePath)) {
+    File.WriteAllText(resultFilePath, string.Empty);
+}
+```
+* 테스트 케이스에서 사용하는 입력 케이스를 저장하는 input.txt 파일과 실행 결과가 저장되는 result.txt 파일의 데이터를 초기화한다.
+* 두 파일 모두 로컬과 컨테이너가 공유하는 채점 제출 폴더에 존재한다.
+
+### 채점 종료 시 채점 제출 폴더 삭제
+아래는 DeleteSubmitFolder() 메소드의 내부 코드이다.
+```C#
+// 채점 제출 폴더를 내부 파일까지 전부 삭제한다.
+if (Directory.Exists(folderPath)) {
+    Directory.Delete(folderPath, true);
+}
+```
+* 채점을 수행할 때마다 채점 제출 폴더가 계속해서 쌓이기 때문에 채점을 종료하면 채점 제출 폴더를 내부 파일까지 전부 삭제한다.
+
+### 채점 결과 반환
+아래는 GetJudgeResult() 메소드의 내부 코드이다.
+```C#
+// 테스트 케이스를 통과하지 못함
+if (result.Result != JudgeResult.JResult.Accepted) {
+    return result;
+}
+
+// 모든 테스트 케이스를 통과
+
+// 평균 실행 시간, 메모리 사용량 계산
+avgExecutionTime /= caseCount;
+avgMemoryUsage /= caseCount;
+
+// 실행 시간, 메모리 사용량 데이터 저장
+result.ExecutionTime = avgExecutionTime;
+result.MemoryUsage = avgMemoryUsage;
+return result;
+```
+* 채점 결과를 JudgeResult 객체의 데이터로 저장해 반환한다.
