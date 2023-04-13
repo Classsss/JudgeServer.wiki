@@ -125,20 +125,63 @@ JudgeServer는 Asp.net Core Web API를 이용해 구축된 서버로, 기본적�
 채점 요청에 따라 동적으로 도커 컨테이너를 실행하기 위해서 Docker.DotNet 3.125.13 버전의 라이브러리(NuGet 패키지)를 사용한다.
 ![image](https://user-images.githubusercontent.com/73100820/231397136-19ff5d9b-36d0-4235-8502-be6d33bb04d3.png)
 
-### C# 코드 설명
 채점 요청이 들어오면 동적으로 도커 컨테이너를 생성, 실행하여 컴파일 및 실행하는 코드를 Judge.JudgeCodeAsync() 메소드에서 사용하는 코드를 이용해 설명한다.
+
+### 도커 컨테이너 실행 준비
+아래는 InitDockerClientAsync() 메소드의 내부 코드이다.  
+채점 요청을 받을 때 최초로 한번만 수행한다.
 ```C#
 // Docker client 생성
 DockerClient? dockerClient = new DockerClientConfiguration(new Uri("npipe://./pipe/docker_engine")).CreateClient();
 ```
+* 로컬에서 실행 중인 Docker Daemon과 통신하기 위한 DockerClient 객체를 생성한다.
 ```C#
 // 이미지 다운로드
 await dockerClient.Images.CreateImageAsync(new ImagesCreateParameters {
     FromImage = IMAGE_NAME, Tag = imageTag
 }, new AuthConfig(), new Progress<JSONMessage>());
 ```
+* 도커 허브에 올라가있는 leehayoon/judge:{프로그래밍 언어} 이미지를 불러와 생성한다.
 ```C#
 // 볼륨 맵핑 - 로컬 유저 폴더 : 컨테이너 내부 유저 폴더
 Dictionary<string, string>? volumeMapping = new Dictionary<string, string> { { folderPath, $"/app/{folderName}" } };
 ```
+* 현재 로컬의 채점 제출 폴더와 컨테이너의 /app/{채점 제출 폴더 명} 폴더를 매핑한다.
+* 이를 통해 두 디렉토리는 공유된다.
 
+### 도커 컨테이너 실행하기
+아래는 RunDockerContainerAsync() 메소드의 내부 코드이다.  
+매 테스트 케이스마다 실행되어 도커 컨테이너가 테스트 케이스마다 생성, 실행, 삭제된다.
+```C#
+// 컨테이너 생성
+CreateContainerResponse? createContainerResponse = await dockerClient.Containers.CreateContainerAsync(new CreateContainerParameters {
+    Image = $"{IMAGE_NAME}:{imageTag}",
+    // 환경 변수 설정
+    Env = new List<string> { "DIR_NAME=" + folderName },
+    // 볼륨 설정
+    HostConfig = new HostConfig {
+        Binds = volumeMapping.Select(kv => $"{kv.Key}:{kv.Value}").ToList(),
+    }
+});
+```
+* leehayoon/judge:{프로그래밍 언어} 이미지를 사용하고, 환경변수 DIR_NAME을 채점 제출 폴더 명으로 설정하고, 로컬과 컨테이너 사이의 볼륨매핑을 설정하여 컨테이너를 생성한다.
+```C#
+// 컨테이너 실행
+await dockerClient.Containers.StartContainerAsync(createContainerResponse.ID, new ContainerStartParameters());
+```
+* 위에서 생성한 컨테이너를 실행한다.
+* 프로그래밍 언어에 맞는 이미지를 실행하기 때문에 특정 언어의 코드를 컴파일하고 실행할 수 있다.
+```C#
+// 컨테이너 실행이 끝날때까지 대기
+await dockerClient.Containers.WaitContainerAsync(createContainerResponse.ID);
+```
+* 컨테이너 실행이 끝날 때까지 대기한다.
+```C#
+// 컨테이너 종료 및 삭제
+await dockerClient.Containers.StopContainerAsync(createContainerResponse.ID, new ContainerStopParameters());
+await dockerClient.Containers.RemoveContainerAsync(createContainerResponse.ID, new ContainerRemoveParameters());
+```
+* 컨테이너의 작업이 모두 수행되면 컨테이너를 종료하고 삭제한다.
+
+## 도커 컨테이너의 실행 결과로 채점하기
+마찬가지로 Judge.JudgeCodeAsync() 메소드에서 사용하는 코드를 이용해 설명한다.
