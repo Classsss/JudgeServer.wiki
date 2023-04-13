@@ -1,5 +1,9 @@
 이 페이지에서 JudgeServer의 구동 원리를 설명한다.
 
+# 구동 시 주의 사항
+* 프로젝트 폴더에 docker 폴더가 존재해야 하고, docker 폴더 내부에 c, cpp, python, java 폴더가 존재해야 한다.
+* 채점을 수행하기 전에 docker desktop을 실행해야 한다.
+
 # 기본적인 작동 플로우
 1. ClassHub 중앙 서버에서 JudgeServer로 Post로 채점 요청을 보낸다.
 2. JudgeServer의 JudgeController에서 Post 요청을 받고, Judge 클래스로 채점을 수행한다.
