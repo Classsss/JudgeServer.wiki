@@ -55,9 +55,15 @@ COPY . .
 ENV DIR_NAME=your_dir_name
 CMD g++ -g ${DIR_NAME}/Main.cpp -o ${DIR_NAME}/Main 2> ${DIR_NAME}/compileError.txt -O2 -w -lm -static -std=gnu++11 && (/usr/bin/time -f "%e\n%M" -o ${DIR_NAME}/stat.txt -- ${DIR_NAME}/Main < ${DIR_NAME}/input.txt > ${DIR_NAME}/result.txt 2> ${DIR_NAME}/runtimeError.txt || gdb --batch --ex "run < ${DIR_NAME}/input.txt" ${DIR_NAME}/Main > ${DIR_NAME}/runtimeError.txt 2>&1)
 ```
-* C#
-
-구현중
+* C# (SDK:7.0)
+```Dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:7.0
+RUN apt-get update && apt-get install -y time
+WORKDIR /app
+COPY . .
+ENV DIR_NAME=your_dir_name
+CMD dotnet build ${DIR_NAME}/Main.csproj -c Release -o ${DIR_NAME} > ${DIR_NAME}/build.log 2>&1 || { cat ${DIR_NAME}/build.log > ${DIR_NAME}/compileError.txt; false; } && /usr/bin/time -f "%e\n%M" -o ${DIR_NAME}/stat.txt -- dotnet ${DIR_NAME}/Main.dll < ${DIR_NAME}/input.txt > ${DIR_NAME}/result.txt 2> ${DIR_NAME}/runtimeError.txt
+```
 * Java
 ```Dockerfile
 FROM eclipse-temurin:17-jdk-jammy
@@ -335,3 +341,9 @@ result.MemoryUsage = avgMemoryUsage;
 return result;
 ```
 * 채점 결과를 JudgeResult 객체의 데이터로 저장해 반환한다.
+
+
+
+
+
+> 이하윤(hayoonleeMe)에 의해 작성되었습니다.
